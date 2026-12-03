@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=80,<83"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "monitor-agent"
+version = "0.0.1"
+description = "A local-first terminal dashboard for monitoring your systems"
+requires-python = ">=3.11"
+dependencies = [
+    "psutil==7.2.2",
+    "textual==8.2.8",
+    "tomlkit==0.15.3",
+]
+
+[project.optional-dependencies]
+newt = [
+    "newt-agent-py==0.8.6; python_version < '3.13'",
+    "newtui @ git+https://github.com/Gilamonster-Foundation/newtui.git@0765f116378dc0faee16a5d02edd09803faf121f#subdirectory=newtui-py",
+]
+nats = ["nats-py[nkeys]==2.17.0"]
+
+[project.scripts]
+monitor-dashboard = "monitor_dashboard.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["monitor_dashboard*"]
+
+[tool.setuptools.package-data]
+monitor_dashboard = ["profiles/*.toml", "assets/*.txt"]

@@ -93,11 +93,11 @@ class Host:
         if self.source == "replay":
             return "REPLAY"
         if self.error:
-            return "STALE" if self.sample and self.sample.timestamp else "DOWN"
+            return "STALE" if self.sample and self.sample.timestamp is not None else "DOWN"
         now = time.time() if now is None else now
         timestamp = self.sample.timestamp if self.sample else None
         if timestamp is None:
-            return "WAITING"
+            return "UNAVAILABLE" if self.sample else "WAITING"
         if now - timestamp > self.stale_after:
             return "STALE"
         return "LIVE"

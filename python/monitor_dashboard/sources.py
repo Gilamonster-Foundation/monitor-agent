@@ -84,6 +84,7 @@ class JsonEndpoint:
         self.endpoint = endpoint.rstrip("/")
         self.timeout = timeout
         self.token_env = token_env
+        self.ca_file = ca_file
         self.headers = {"Accept": "application/json", "User-Agent": "monitor-agent/0.0.1"}
         self.headers.update(headers or {})
         if host_header:

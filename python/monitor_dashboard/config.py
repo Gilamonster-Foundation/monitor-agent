@@ -13,6 +13,8 @@ import tempfile
 import tomlkit
 from tomlkit.exceptions import ParseError
 
+from .audio import validate_voice
+
 
 SCREENS = {
     "local": "Local",
@@ -23,7 +25,7 @@ SCREENS = {
     "infra": "Infra",
 }
 PANELS = ("cpu", "memory", "disks", "network", "processes", "gpu")
-TABLES = ("local", "metrics", "terminal", "voice", "prometheus", "nats", "github", "kubernetes")
+TABLES = ("local", "metrics", "terminal", "voice", "prometheus", "nats", "github", "kubernetes", "grafana")
 KEY = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 
 
@@ -49,6 +51,7 @@ class Target:
     instance_matcher: str | None = None
     host_header: str | None = None
     token_env: str | None = None
+    ca_file: str | None = None
     node: str | None = None
     gpu: bool = False
     interval_secs: float = 2
@@ -138,7 +141,7 @@ def target_from_entry(entry):
     kind = choice(entry.get("kind", "local"), f"{name}.kind", ("local", "prometheus", "ssh"))
     if name in ("local", "summary") and not (name == "local" and kind == "local"):
         raise ValueError(f"{name} is reserved for a built-in Metrics view")
-    fields = ("display_name", "endpoint", "instance", "job", "instance_matcher", "host_header", "token_env", "node")
+    fields = ("display_name", "endpoint", "instance", "job", "instance_matcher", "host_header", "token_env", "ca_file", "node")
     values = {field: entry.get(field) for field in fields}
     for field, value in values.items():
         if value is not None and (not isinstance(value, str) or not value.strip()):
@@ -162,6 +165,13 @@ def parse_profile(text, *, source=None, write_path=None):
     for field in TABLES:
         table(dashboard, field)
     table(document, "chat")
+    table(document, "nats")
+    github = table(dashboard, "github")
+    string_list(github.get("repos", []), "dashboard.github.repos")
+    number(github.get("history_hours", 24), "dashboard.github.history_hours", 1, 168, integer=True)
+    for parent in (table(document, "nats"), table(dashboard, "nats")):
+        string_list(parent.get("servers", []), "nats.servers")
+        string_list(parent.get("subjects", []), "nats.subjects")
     custom = dashboard.get("custom", [])
     if not isinstance(custom, list):
         raise ValueError("dashboard.custom must be an array of tables")
@@ -199,9 +209,7 @@ def parse_profile(text, *, source=None, write_path=None):
     number(metrics.get("graph_rows", 4), "dashboard.metrics.graph_rows", 3, 12, integer=True)
     number(metrics.get("disk_warning_pct", 80), "dashboard.metrics.disk_warning_pct", 0, 100)
     voice = table(dashboard, "voice")
-    if not isinstance(voice.get("enabled", False), bool):
-        raise ValueError("dashboard.voice.enabled must be true or false")
-    number(voice.get("volume", 50), "dashboard.voice.volume", 0, 100, integer=True)
+    validate_voice(voice)
     entries = document.get("targets", [])
     if not isinstance(entries, list):
         raise ValueError("targets must be an array of tables")
