@@ -208,6 +208,8 @@ def parse_profile(text, *, source=None, write_path=None):
     metrics = table(dashboard, "metrics")
     number(metrics.get("graph_rows", 4), "dashboard.metrics.graph_rows", 3, 12, integer=True)
     number(metrics.get("disk_warning_pct", 80), "dashboard.metrics.disk_warning_pct", 0, 100)
+    number(metrics.get("network_capacity_bytes_sec", 125_000_000),
+           "dashboard.metrics.network_capacity_bytes_sec", 1, 10 ** 14)
     voice = table(dashboard, "voice")
     validate_voice(voice)
     entries = document.get("targets", [])

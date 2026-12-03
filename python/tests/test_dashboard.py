@@ -6,7 +6,7 @@ from unittest import IsolatedAsyncioTestCase
 
 from textual.widgets import Input, Static
 
-from monitor_dashboard.app import Dashboard
+from monitor_dashboard.app import AsciiScrollBar, Dashboard
 from monitor_dashboard.config import load_profile
 from monitor_dashboard.setup_ui import ProposalScreen, SetupScreen
 from test_setup_tools import EXPORT, local_services
@@ -41,6 +41,8 @@ class DashboardTest(IsolatedAsyncioTestCase):
             self.assertTrue(compact.isascii())
             self.assertIn("macmini-vm", compact)
             row = next(index for index, line in enumerate(compact.splitlines()) if line.startswith("nuc "))
+            await pilot.hover("#body", offset=(5, row))
+            self.assertIn("nuc  |  REPLAY", str(app.query_one("#body", Static).tooltip))
             await pilot.click("#body", offset=(5, row))
             self.assertEqual(app.metric, "nuc")
             await pilot.press("enter", "2")
@@ -72,6 +74,7 @@ class DashboardTest(IsolatedAsyncioTestCase):
                 self.assertIn("Pending TOML changes", body(app))
                 await pilot.press("ctrl+s")
                 self.assertEqual(load_profile(config).glyphs, "ascii")
+                self.assertIs(app.query_one("#scroll").vertical_scrollbar.renderer, AsciiScrollBar)
                 await pilot.press("3")
                 self.assertIn("Local", body(app))
 

@@ -7,13 +7,24 @@ uv run --project python monitor-dashboard
 uv run --project python monitor-dashboard --replay
 ```
 
-The default opens **Local** using the operating system hostname. The local collector samples CPU cores, memory, swap, mounted filesystems, network, disk I/O and processes under the current account. A supported GPU or temperature reader adds data when available. Replay opens the photographed five-host **Metrics → Summary** with a fixed clock, replayed workload rows and muted audio. Use **Local** in Metrics for the current machine. Arrow keys change host views, **s** sorts workloads, and **?** opens help. Use `--ascii --no-mouse` for keyboard-only terminals.
+The default opens **Local** using the operating system hostname. The local collector samples CPU cores, memory, swap, mounted filesystems, network, disk I/O and processes under the current account. A supported GPU or temperature reader adds data when available. Replay opens the photographed five-host **Metrics → Summary** with a fixed clock, replayed workload rows and muted audio. Use **Local** in Metrics for the current machine. Arrow keys change host views, **s** sorts workloads, and **?** opens help. Use `--ascii --no-mouse` for keyboard-only terminals. Network graph colors use a 1 Gbit/s link by default, configurable with `dashboard.metrics.network_capacity_bytes_sec`.
 
 ## Configure metrics and sources
 
 Use `--config PATH` to select a TOML file. The search order is `--config`, `MONITOR_CONFIG`, `./monitor-agent.toml`, `${XDG_CONFIG_HOME:-~/.config}/monitor-agent/config.toml`, then `/etc/monitor-agent/config.toml`. The packaged profile is used when those files are absent. Settings shows the effective file and saves changes there. Its first save from the packaged Local profile creates a user config. `--check-config` checks the selected profile without connecting to its services.
 
 Copy [the Local profile](monitor_dashboard/profiles/local.toml) to start editing. For a Linux host, run node_exporter on the host and configure Prometheus to scrape it. Use **Settings → Shift+A** to discover the target, inspect a recent sample and save it. The dashboard adds Metrics if needed. Use **Settings → Shift+G** to preview a Grafana JSON export or use a Grafana viewer endpoint and dashboard UID. The preview shows queries, unsupported panels and the TOML changes. New tabs use live samples from the selected Prometheus endpoint.
+
+Add the host as a scrape target under `scrape_configs` in Prometheus:
+
+```yaml
+scrape_configs:
+  - job_name: node
+    static_configs:
+      - targets: ["linux-host:9100"]
+```
+
+Validate the edited Prometheus configuration with `promtool check config prometheus.yml` and reload Prometheus. In Add Host, enter the Prometheus base URL, then select `node / linux-host:9100`. If the target is down or returns no current data, correct the scrape endpoint before saving.
 
 [Copyable service configuration](../docs/examples/python-dashboard/services.toml)
 

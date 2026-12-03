@@ -13,6 +13,7 @@ from rich.text import Text
 from textual import events, on
 from textual.app import App, ComposeResult
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.scrollbar import ScrollBarRender
 from textual.widgets import Button, Input, RichLog, Static
 
 from .audio import SPEAKERS, Voice, VoiceError
@@ -59,6 +60,26 @@ class PlainSettings:
 class DashboardScroll(VerticalScroll):
     def on_resize(self, event):
         self.app.call_after_refresh(self.app.render_body)
+
+
+class AsciiScrollBar(ScrollBarRender):
+    VERTICAL_BARS = ["#", " "]
+    HORIZONTAL_BARS = ["#", " "]
+
+
+class DashboardBody(Static):
+    """Route row clicks without replacing the charts' individual colors."""
+
+    auto_links = False
+
+    def on_mouse_move(self, event):
+        key = event.style.meta.get("monitor_host")
+        if key is None:
+            self.tooltip = None
+            return
+        host = next((host for host in self.app.metric_hosts if host.key == key), None)
+        if host is not None:
+            self.tooltip = self.app.clean(f"{host.title}  |  {host.status()}  |  {host.clock()}")
 
 
 def set_field(document, key, value):
@@ -164,6 +185,7 @@ class Dashboard(App):
         self.saved_notices = []
         self.home_screen = None
         self.chat_log = None
+        self.chat_lines = deque(maxlen=120)
         self.status_line = None
         self.monty_panel = None
         self.chat = NewtChat(profile.document)
@@ -194,7 +216,7 @@ class Dashboard(App):
         yield Horizontal(id="tabs")
         yield Horizontal(id="subtabs")
         with DashboardScroll(id="scroll", can_focus=False):
-            yield Static(id="body", markup=False)
+            yield DashboardBody(id="body", markup=False)
         yield Static(id="footer", markup=False)
 
     async def on_mount(self):
@@ -203,6 +225,7 @@ class Dashboard(App):
         self.status_line = self.query_one("#chat-status", Static)
         self.monty_panel = self.query_one("#monty", Static)
         self.home_screen.set_class(self.size.height < 32, "compact")
+        self.set_scrollbar_glyphs()
         self.write_chat("Monty", "Systems online. All eyes open.")
         for who, text in self.transcript.messages:
             self.write_chat(who, text)
@@ -233,6 +256,13 @@ class Dashboard(App):
         if self.home_screen is not None:
             self.home_screen.set_class(event.size.height < 32, "compact")
             self.call_after_refresh(self.render_body)
+
+    def set_scrollbar_glyphs(self):
+        renderer = AsciiScrollBar if self.ascii else ScrollBarRender
+        for node in (self.chat_log, self.query_one("#scroll", VerticalScroll)):
+            for scrollbar in (node.vertical_scrollbar, node.horizontal_scrollbar):
+                scrollbar.renderer = renderer
+                scrollbar.refresh()
 
     def rebuild_hosts(self):
         self.target_specs = {target.name: target for target in self.profile.targets}
@@ -545,6 +575,10 @@ class Dashboard(App):
         return text.encode("ascii", "replace").decode("ascii") if self.ascii else text
 
     def write_chat(self, who, message):
+        self.chat_lines.append((who, message))
+        self.render_chat_line(who, message)
+
+    def render_chat_line(self, who, message):
         log = self.chat_log
         if log is None or not log.is_attached:
             return
@@ -596,7 +630,8 @@ class Dashboard(App):
         elif command == "/clear":
             try:
                 self.transcript.clear()
-                self.query_one("#messages", RichLog).clear()
+                self.chat_lines.clear()
+                self.chat_log.clear()
                 self.chat.clear_history()
             except (OSError, RuntimeError, ValueError) as error:
                 self.write_chat("Status", f"Session could not be cleared: {error}")
@@ -720,8 +755,16 @@ class Dashboard(App):
 
     async def apply_document(self, document):
         self.profile = save_profile(self.profile, document)
-        self.ascii = self.force_ascii or self.profile.glyphs == "ascii" or not self.utf8
-        self.query_one("#prompt", Input).restrict = r"[ -~]*" if self.ascii else None
+        ascii_only = self.force_ascii or self.profile.glyphs == "ascii" or not self.utf8
+        if self.ascii != ascii_only:
+            self.ascii = ascii_only
+            prompt = self.query_one("#prompt", Input)
+            prompt.restrict = r"[ -~]*" if self.ascii else None
+            prompt.value = self.clean(prompt.value)
+            self.chat_log.clear()
+            for who, message in self.chat_lines:
+                self.render_chat_line(who, message)
+            self.set_scrollbar_glyphs()
         self.chat.select(self.profile.document.get("chat", {}).get("backend", "default"))
         self.chat_volume = self.profile.dashboard.get("voice", {}).get("volume", 50)
         self.voice_override = None
@@ -913,19 +956,21 @@ class Dashboard(App):
         ))
 
     def render_metrics(self, width, height):
-        from .views import local_view, summary_view
+        from .views import DEFAULT_NETWORK_CAPACITY, local_view, summary_view
 
         metrics = self.profile.dashboard.get("metrics", {})
+        capacity = metrics.get("network_capacity_bytes_sec", DEFAULT_NETWORK_CAPACITY)
         if self.tab == "metrics" and self.metric == "summary":
             return summary_view(self.metric_hosts, width=width, height=height, ascii_only=self.ascii,
                                 graph_rows=metrics.get("graph_rows", 4), volume=self.chat_volume,
-                                disk_warning=metrics.get("disk_warning_pct", 80))
+                                disk_warning=metrics.get("disk_warning_pct", 80), network_capacity=capacity)
         local = self.hosts[self.profile.local_target.name]
         host = local if self.tab == "local" or self.metric == "local" else next(
             (host for host in self.metric_hosts if host.key == self.metric), local
         )
         return local_view(host, panels=self.profile.panels, width=width, height=height,
                           ascii_only=self.ascii, sort_by=self.sort_by, username=self.collector.user,
+                          network_capacity=capacity,
                           process_filter=self.profile.dashboard.get("local", {}).get("process_filter", "all"))
 
     def render_service(self, width, height):

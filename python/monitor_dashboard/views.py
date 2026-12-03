@@ -23,6 +23,7 @@ _MEMORY = "yellow"
 _NETWORK = "bright_green"
 _GPU = "magenta"
 _WORKLOADS = "white"
+DEFAULT_NETWORK_CAPACITY = 125_000_000
 
 
 def portrait_view(state, *, art, attention, ascii_only, height):
@@ -122,7 +123,7 @@ def _meter(value, width: int, ascii_only: bool) -> Text:
     return meter
 
 
-def _heat(values, width, height, ascii_only, *, peak=100, inverted=False) -> list[Text]:
+def _heat(values, width, height, ascii_only, *, peak=100, color_peak=None, inverted=False) -> list[Text]:
     if width <= 0 or height <= 0:
         return [Text() for _ in range(height)]
     recent = list(values)[-width:]
@@ -141,7 +142,8 @@ def _heat(values, width, height, ascii_only, *, peak=100, inverted=False) -> lis
             if layer <= 0:
                 glyphs.append((" ", ""))
             else:
-                glyphs.append((scale[min(2, int(layer * 3))], _heat_color(fraction)))
+                utilization = value / color_peak if color_peak is not None else fraction
+                glyphs.append((scale[min(2, int(layer * 3))], _heat_color(utilization)))
         row = Text()
         for style, group in groupby(glyphs, key=lambda item: item[1]):
             row.append("".join(glyph for glyph, _ in group), style)
@@ -194,17 +196,18 @@ def _usage_line(label, value, width, ascii_only):
     return line
 
 
-def _rate_lines(host: Host, width: int, ascii_only: bool) -> list[Text]:
+def _rate_lines(host: Host, width: int, ascii_only: bool, network_capacity) -> list[Text]:
     out = []
     peak = _net_peak(host)
     for label, key in (("TX", "net.tx_bytes_sec"), ("RX", "net.rx_bytes_sec")):
         line = Text(f"{label} {_bytes(host.value(key), rate=True):>12} ", _NETWORK)
-        line.append(_heat(host.histories.get(key, ()), width - line.cell_len, 1, ascii_only, peak=peak)[0])
+        line.append(_heat(host.histories.get(key, ()), width - line.cell_len, 1, ascii_only,
+                          peak=peak, color_peak=network_capacity)[0])
         out.append(line)
     return out
 
 
-def _local_metric(host: Host, panel: str, width: int, ascii_only: bool):
+def _local_metric(host: Host, panel: str, width: int, ascii_only: bool, network_capacity):
     sample = host.sample
     if panel == "cpu":
         label = f"CPU {_percent(host.value('cpu.percent'), digits=1)}"
@@ -238,7 +241,7 @@ def _local_metric(host: Host, panel: str, width: int, ascii_only: bool):
         disks.append(Text(f"IO read {read}  write {write}"))
         return "Disks", disks, _MEMORY
     if panel == "network":
-        return "Network", _rate_lines(host, width, ascii_only), _NETWORK
+        return "Network", _rate_lines(host, width, ascii_only, network_capacity), _NETWORK
     if panel == "gpu":
         gpus = [
             Text(_display(f"{gpu.name}  {_percent(gpu.util_pct)}   "
@@ -276,6 +279,7 @@ def _detail_workloads(host: Host, width, ascii_only, sort_by, process_filter, us
 def local_view(
     host: Host, *, panels, width: int, height: int, ascii_only: bool,
     sort_by: str = "cpu", process_filter: str = "all", username: str | None = None,
+    network_capacity: float = DEFAULT_NETWORK_CAPACITY,
 ) -> Text:
     """Render a scrollable live or replay host detail using the same panel set."""
     panels = tuple(panels)
@@ -304,7 +308,7 @@ def local_view(
             workload = _detail_workloads(host, workload_width, ascii_only, sort_by, process_filter, username)
             (right if side_by_side else left).extend(workload)
         else:
-            metric = _local_metric(host, panel, left_width - 2, ascii_only)
+            metric = _local_metric(host, panel, left_width - 2, ascii_only, network_capacity)
             if metric is not None:
                 title, data, tint = metric
                 left.extend(_box(title, data, left_width, ascii_only, tint))
@@ -346,7 +350,7 @@ def _summary_workloads(host, height, ascii_only):
     return _workload_title(host, workloads, summary=True), rows
 
 
-def _expanded(host: Host, width, graph_rows, ascii_only):
+def _expanded(host: Host, width, graph_rows, ascii_only, network_capacity):
     has_gpu = bool(host.sample and host.sample.gpus)
     columns = 5 if has_gpu else 4
     widths = [(width - 2) // columns] * columns
@@ -365,8 +369,10 @@ def _expanded(host: Host, width, graph_rows, ascii_only):
     bottom = chart_rows - top
     net_width = widths[2] - 2
     net = (
-        _heat(host.histories.get("net.tx_bytes_sec", ()), net_width, top, ascii_only, peak=peak)
-        + _heat(host.histories.get("net.rx_bytes_sec", ()), net_width, bottom, ascii_only, peak=peak, inverted=True)
+        _heat(host.histories.get("net.tx_bytes_sec", ()), net_width, top, ascii_only,
+              peak=peak, color_peak=network_capacity)
+        + _heat(host.histories.get("net.rx_bytes_sec", ()), net_width, bottom, ascii_only,
+                peak=peak, color_peak=network_capacity, inverted=True)
     )
     tables = [
         _box(cpu_label, _heat(host.histories.get("cpu.percent", ()), widths[0] - 2, chart_rows, ascii_only),
@@ -420,6 +426,7 @@ def _compact(host: Host, width: int, ascii_only: bool, detailed: bool) -> list[T
 def summary_view(
     hosts, *, width: int, height: int, ascii_only: bool, graph_rows: int = 4,
     volume: int | None = None, disk_warning: float = 80,
+    network_capacity: float = DEFAULT_NETWORK_CAPACITY,
 ) -> Text:
     """Choose the largest graph layout that fits, including after a resize."""
     hosts = tuple(hosts)
@@ -430,10 +437,10 @@ def summary_view(
     graph_rows = min(available_graph_rows, graph_rows)
     for host in hosts:
         if graph_rows >= 3 and width >= 96:
-            rows = _expanded(host, width, graph_rows, ascii_only)
+            rows = _expanded(host, width, graph_rows, ascii_only, network_capacity)
         else:
             rows = _compact(host, width, ascii_only, detailed=width >= 58)
-        click = Style.from_meta({"@click": f"app.select_host({host.key!r})"})
+        click = Style.from_meta({"@click": f"app.select_host({host.key!r})", "monitor_host": host.key})
         for row in rows:
             row.stylize(click)
         page.extend(rows)
