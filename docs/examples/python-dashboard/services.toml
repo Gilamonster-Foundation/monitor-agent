@@ -1,0 +1,39 @@
+# Copy this profile and replace example endpoints before enabling live services.
+[dashboard]
+screens = ["local", "settings", "metrics", "swarm", "github", "infra"]
+start_screen = "local"
+
+[dashboard.prometheus]
+endpoint = "http://127.0.0.1:9090" # Discovery and setup source
+
+[dashboard.kubernetes]
+endpoint = "http://127.0.0.1:9090" # Prometheus scraping kube-state-metrics
+
+[dashboard.nats]
+monitor_url = "http://127.0.0.1:8222"
+# servers = ["nats://127.0.0.1:4222"]
+# subjects = ["swarm.heartbeat", "monitor.budget"]
+# credentials_file = "~/.config/nats/monitor.creds"
+
+[dashboard.github]
+enabled = false
+repos = ["Gilamonster-Foundation/monitor-agent"]
+pipeline_watch = ["Gilamonster-Foundation/monitor-agent:main"]
+# token_env = "MONITOR_GITHUB_TOKEN"
+
+[dashboard.grafana]
+# endpoint = "https://grafana.example.org"
+# token_env = "MONITOR_GRAFANA_TOKEN"
+
+[[targets]]
+name = "this-machine"
+kind = "local"
+
+[[targets]]
+name = "linux-host"
+kind = "prometheus"
+endpoint = "http://127.0.0.1:9090"
+job = "node"
+instance = "linux-host:9100"
+# node = "linux-host" # Kubernetes pod placement label
+# gpu = true

@@ -1,0 +1,38 @@
+# Local layout validation for the upstream gila-monitor-tui binary.
+# The first machine receives local system samples. Other names reserve demo rows.
+monitored_repos = []
+pipeline_watch = []
+board_path = "/dev/null"
+nats_monitor_url = "http://127.0.0.1:1"
+summary_graph_rows = 4
+
+[nats]
+url = "nats://127.0.0.1:1"
+
+[prometheus]
+url = "http://127.0.0.1:1"
+
+[voice]
+enabled = false
+
+[[machines]]
+name = "gnuc"
+instance = "gnuc:9100"
+has_gpu = true
+
+[[machines]]
+name = "nuc"
+instance = "nuc:9100"
+
+[[machines]]
+name = "nuc2"
+instance = "nuc2:9100"
+
+[[machines]]
+name = "dgx1"
+instance = "dgx1:9100"
+has_gpu = true
+
+[[machines]]
+name = "macmini-vm"
+instance = "macmini-vm:9100"

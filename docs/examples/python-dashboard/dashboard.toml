@@ -1,0 +1,47 @@
+[dashboard]
+screens = ["settings", "metrics", "swarm", "github", "infra", "local"]
+start_screen = "local"
+
+[[replay_hosts]]
+name = "gnuc"
+cpu = 16
+mem = 27
+rx = "2 KiB/s"
+tx = "5 KiB/s"
+workloads = "30 procs"
+
+[[replay_hosts]]
+name = "nuc"
+cpu = 11
+mem = 44
+rx = "6.6 MiB/s"
+tx = "6.6 MiB/s"
+workloads = "58 pods"
+
+[[replay_hosts]]
+name = "nuc2"
+cpu = 10
+mem = 18
+rx = "7.2 MiB/s"
+tx = "8.8 MiB/s"
+workloads = "36 pods"
+
+[[replay_hosts]]
+name = "dgx1"
+cpu = 0
+mem = 65
+rx = "3 KiB/s"
+tx = "2 KiB/s"
+workloads = "5 pods"
+
+[[replay_hosts]]
+name = "macmini-vm"
+cpu = 4
+mem = 13
+rx = "12.1 MiB/s"
+tx = "12.2 MiB/s"
+workloads = "4 pods"
+
+[chat]
+backend = "default"
+timeout_secs = 90
