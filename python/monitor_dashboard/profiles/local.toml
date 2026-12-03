@@ -1,0 +1,29 @@
+[dashboard]
+screens = ["local", "settings"]
+start_screen = "local"
+
+[dashboard.terminal]
+mouse = "auto"
+glyphs = "auto"
+
+[dashboard.local]
+panels = ["cpu", "memory", "disks", "network", "processes", "gpu"]
+history_samples = 120
+process_filter = "all"
+
+[dashboard.metrics]
+start_view = "summary"
+graph_rows = 4
+disk_warning_pct = 80
+
+[dashboard.voice]
+enabled = false
+volume = 50
+
+[[targets]]
+name = "local"
+kind = "local"
+interval_secs = 2
+
+[chat]
+backend = "default"
