@@ -4,11 +4,21 @@ The Python dashboard opens on **Local**, a dedicated, live btop-style tab for th
 
 The first Python dashboard release is **monitor-agent v0.0.1**. Assign `0.0.1` to the Python package and verify the installed entry point before tagging the release.
 
+The [runnable Python preview](../examples/python-dashboard/README.md) exercises the default Local tab, Metrics drill-down and chat through installed Newt backends.
+
 ## First launch and configuration
 
 With no config file, load the packaged local TOML profile and open **Local**. Use the OS hostname as the display label. Show total and per-core CPU history, memory and swap, space by mounted filesystem, network RX/TX history and a sortable process list with CPU and memory columns. Show GPU, temperature and disk I/O when the platform supplies them. Display a warm-up state until rates have enough samples, and distinguish missing data from measured zero. Collect data as the current user. In WSL, Local displays the metrics visible to the Linux distribution running the dashboard.
 
 The local profile requires only the installed dashboard and access to the local OS metrics. Prometheus, NATS, GitHub, model inference and audio are opt-in. Their panels can be enabled from the file as systems are added. The demo uses an explicitly selected replay profile with a visible Replay indicator.
+
+### Set up inference
+
+Local metrics appear immediately. When the user wants chat, offer **Settings → Set up inference**. Start Newt's own setup wizard in the same terminal. The wizard asks where the model runs, discovers models for the chosen endpoint and saves the selected backend in Newt's configuration. On return, refresh the dashboard's backend choices and offer a short chat test. The dashboard TOML can name the preferred backend. Newt owns its endpoint settings and credential storage. A user who skips setup can continue monitoring and return to Settings later.
+
+[Newt first-run setup](https://github.com/Gilamonster-Foundation/newt-agent/blob/main/docs/guide/setup.md#first-run-unboxing)
+
+### Configure the dashboard
 
 Use a single effective file. Resolve an explicit `--config` path, then `MONITOR_CONFIG`, the project file, the user file, the system file and finally the packaged profile. Follow the existing [config search paths](../CONFIGURATION.md) for the project, user and system files. Report which file is active. Give invalid TOML and references actionable diagnostics. Validate a settings change before applying it and keep the current session usable if saving fails.
 
@@ -38,6 +48,18 @@ Here `name` is a stable target key. `kind = "local"` binds samples to the curren
 ### Add your own systems
 
 Open **Settings → Machines → Add Host**. For a Prometheus-backed host, prompt for the user's endpoint and instance selector, preview a sample, then save the new target on explicit confirmation. Create a user TOML from the packaged profile on the first save. Offer to enable Metrics so the new host appears alongside Local. Explain the missing step when the endpoint is unreachable, requires credentials or returns no matching series. The guide should cover exporting metrics from another host, adding it to Prometheus and selecting it in Monty. Include a copyable TOML example and steps for editing and checking a profile from the CLI. Preserve other configured targets when adding a host. Show the config path when a file must be edited directly.
+
+### Agent-assisted setup
+
+The original MCP server can switch tabs and machines, read metrics and show dashboard state. Its Grafana importer extracts queries from dashboard JSON. Reuse that navigation pattern and add MCP tools for the guided setup workflow.
+
+- List active scrape targets and recent samples from a Prometheus endpoint the user selects. Use `job` and `instance` labels to propose hosts. Show scrape health and report missing data before adding a machine.
+- Import a Grafana dashboard JSON export, or fetch its definition with the user's Grafana viewer access. Map supported PromQL panels to a proposed monitoring tab. Show which data sources, variables and transformations need extra configuration. A screenshot can guide panel layout and help identify which dashboard to export.
+- Preview the proposed tabs and machines in the TUI. Show the TOML changes and use the same validation and save path as Settings when the user chooses **Save**. Keep credentials in the configured secret store.
+
+Verify the workflow against a Prometheus fixture with two targets and a Grafana export with one supported panel and one unsupported panel. Navigate to the preview, confirm that it shows live samples, save the changes, then reload the TOML and open the saved tab.
+
+[Original MCP tools](https://github.com/hartsock/gilabot/blob/4b8a7470a78226f62a82bab40a6738ae2d7ee048/gila-monitor-tui/src/data/mcp.rs) · [Prometheus HTTP API](https://prometheus.io/docs/prometheus/latest/querying/api/) · [Grafana dashboard exports](https://grafana.com/docs/grafana/latest/visualizations/dashboards/share-dashboards-panels/#export-a-dashboard-as-json)
 
 The installed Rust `monitor-agent` already defaults to one local target. On this Mac, `doctor` and `status` reported 26 local metrics from an empty home and working directory. The current collector supplies CPU, memory, disk usage and network byte counts. The Python dashboard needs process sampling and time-normalized rates for the btop-style view. Current remote setup uses manual TOML and `doctor`.
 
@@ -90,7 +112,7 @@ The pinned, unmodified binary rendered all five main tabs, the local Apple M4 de
 | --- | --- |
 | Local | The default startup tab. Show live CPU, memory, disks, network and processes for the current OS with btop-style graphs and meters. Reuse the local panels in Metrics detail. |
 | Settings | Voice, Display, Connections and Machines. Support row selection, editable values, cancel and explicit save. |
-| Metrics detail | Left/right or h/l traverses Summary and each host. Include per-core CPU, memory and disks, TX/RX, GPU and VRAM when configured, and sortable/filterable local processes or remote pods. |
+| Metrics detail | Put Local immediately after Summary. Show the current machine as the first live Summary row and open the same Local detail view from that row. Left/right or h/l traverses Summary and the host views. Include per-core CPU, memory and disks, TX/RX, GPU and VRAM when configured, and sortable/filterable local processes or remote pods. |
 | Swarm | Three-by-two grid. Machines, repository workflow/commit history and budget across the top. Process/pod lists below, with a failure banner when a watched pipeline fails. |
 | GitHub | Dashboard, Repos and Notifs. Include repository selection, search, detail and scrolling, plus empty and unavailable states. |
 | Infra | NATS monitoring statistics above the Kubernetes cluster panels. |
