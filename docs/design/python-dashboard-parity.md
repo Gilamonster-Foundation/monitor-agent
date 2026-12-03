@@ -4,7 +4,7 @@ The Python dashboard opens on **Local**, a dedicated, live btop-style tab for th
 
 The first Python dashboard release is **monitor-agent v0.0.1**. Assign `0.0.1` to the Python package and verify the installed entry point before tagging the release.
 
-The [runnable Python preview](../examples/python-dashboard/README.md) exercises the default Local tab, Metrics drill-down and chat through installed Newt backends.
+The [installable Python dashboard](../../python/README.md) provides the Local tab, shared Metrics drill-down and Newt chat. The [runnable preview](../examples/python-dashboard/README.md) remains available for comparison. [v0.0.1 release notes](../releases/monitor-agent-v0.0.1.md)
 
 ## First launch and configuration
 

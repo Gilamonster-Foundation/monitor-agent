@@ -1,0 +1,93 @@
+name: Python dashboard
+
+on:
+  pull_request:
+    paths: ["python/**", ".github/workflows/python-dashboard.yml"]
+  push:
+    branches: ["main"]
+    paths: ["python/**", ".github/workflows/python-dashboard.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: python-dashboard-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  linux:
+    name: Linux package, bindings and terminal
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Terminal driver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tmux
+      - name: Build and install the wheel with Newt and NATS
+        run: |
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/dashboard-wheel" ./python
+          wheels=("$RUNNER_TEMP"/dashboard-wheel/monitor_agent-*.whl)
+          test "${#wheels[@]}" -eq 1
+          python -m pip install "${wheels[0]}[newt,nats]"
+          monitor-dashboard --version
+      - name: Python unit and Textual interaction checks
+        run: python -m unittest discover -s python/tests -v
+      - name: Smoke the installed entry point in a terminal
+        shell: bash
+        run: |
+          sandbox=$(mktemp -d)
+          export XDG_CONFIG_HOME="$sandbox/config" XDG_STATE_HOME="$sandbox/state"
+          export NEWT_CONFIG_DIR="$sandbox/newt" LANG=C.UTF-8 LC_ALL=C.UTF-8
+          unset MONITOR_CONFIG NEWT_CONFIG
+
+          mux() { tmux -u -S "$sandbox/tmux" -f /dev/null "$@"; }
+          trap 'mux kill-server >/dev/null 2>&1 || true' EXIT
+          cat > "$sandbox/run-dashboard" <<'SH'
+          before=$(stty -g)
+          monitor-dashboard "$@" && test "$(stty -g)" = "$before" && echo DASHBOARD_RETURNED
+          sleep 10
+          SH
+
+          wait_for() {
+            for attempt in {1..100}; do
+              frame=$(mux capture-pane -pt "$1")
+              if [[ "$frame" == *"$2"* ]] && [[ -z "${3:-}" || "$frame" != *"$3"* ]]; then
+                return 0
+              fi
+              sleep 0.1
+            done
+            printf '%s\n' "$frame" >&2
+            return 1
+          }
+
+          mux new-session -d -s local -x 80 -y 24 -c "$sandbox" \
+            "bash '$sandbox/run-dashboard' --ascii --no-mouse"
+          wait_for local 'Local ('
+          wait_for local 'Processes ('
+          printf '%s\n' "$frame" | python -c 'import sys; assert sys.stdin.buffer.read().isascii()'
+          mux send-keys -t local q
+          wait_for local DASHBOARD_RETURNED
+
+          mux new-session -d -s replay -x 180 -y 50 -c "$sandbox" \
+            "bash '$sandbox/run-dashboard' --replay"
+          wait_for replay 'disk dgx1 81%'
+          wait_for replay 'GPU 0% 46C'
+          printf '%s\n' "$frame" | python -c 'import sys; assert not sys.stdin.buffer.read().isascii()'
+          for host in gnuc nuc nuc2 dgx1 macmini-vm; do
+            [[ "$frame" == *"$host"* ]]
+          done
+          mux resize-window -t replay -x 80 -y 24
+          wait_for replay 'macmini-vm' 'GPU 0% 46C'
+          mux send-keys -t replay Right
+          wait_for replay 'Processes ('
+          mux send-keys -t replay q
+          wait_for replay DASHBOARD_RETURNED
